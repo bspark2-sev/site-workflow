@@ -68,6 +68,10 @@ td.num,th.num{text-align:right}
 .srow.urgent{border-color:#f3b4b4;border-left:4px solid var(--red)}
 .tag.env{background:var(--grnl);color:var(--grn)}.tag.self{background:var(--accl);color:var(--acc)}
 .tag.rm{background:var(--orgl);color:var(--org)}.tag.진행{background:var(--accl);color:var(--acc)}.tag.개통{background:var(--grnl);color:var(--grn)}.tag.철거{background:var(--orgl);color:var(--org)}.tag.보류{background:var(--gray);color:var(--ink2)}
+.tag.etc{background:#efe8fb;color:#6b3fc4}.tag.완료{background:var(--grnl);color:var(--grn)}
+.todoadd{display:flex;gap:6px;margin-top:8px}.todoadd input{flex:1}
+.chk .tdate{margin-left:auto;font-size:11px;color:var(--ink3)}.chk .tdel{border:0;background:none;color:var(--ink3);font-size:16px;cursor:pointer;padding:0 4px}.chk .tdel:hover{color:var(--red)}
+.prow.etcrow .pname{color:#6b3fc4}
 .dday{font-weight:700}.dday.hot{color:var(--red)}.dday.over{color:#fff;background:var(--red);padding:1px 6px;border-radius:4px}
 tr.done td{color:var(--ink3)}
 .empty{text-align:center;padding:40px;color:var(--ink3)}
@@ -299,13 +303,14 @@ const DEFAULT_CONFIG = {
     subRate:0.5, subCap1:2200000, subCap2:2000000, subCap6:1800000
   }
 };
-const STATUSES=['진행','보류','개통','철거'];
-const TYPES=['자체투자','환경부','철거'];
+const STATUSES=['진행','보류','개통','철거','완료'];
+const TYPES=['자체투자','환경부','철거','기타'];
 const PRIOS=['중요','보통','낮음'];
 const prioOf=s=>(s.priority==='긴급'||s.priority==='높음')?'중요':(PRIOS.includes(s.priority)?s.priority:'보통');
-const isDone=s=>s.status==='개통'||s.status==='철거';
-const typeCls=t=>t==='환경부'?'env':(t==='철거'?'rm':'self');
-function doneLabel(s){ if(s.status==='철거') return '철거 완료'; return s.type==='철거' ? '유지 확정' : '개통 완료'; }
+const isDone=s=>s.status==='개통'||s.status==='철거'||s.status==='완료';
+const typeCls=t=>t==='환경부'?'env':(t==='철거'?'rm':(t==='기타'?'etc':'self'));
+const ETC_STEP={id:'x1',name:'할 일'};
+function doneLabel(s){ if(s.type==='기타') return '완료'; if(s.status==='철거') return '철거 완료'; return s.type==='철거' ? '유지 확정' : '개통 완료'; }
 const SUPPLY=['신규수전(지중)','신규수전(가공)','모자분리'];
 
 /* ================= 상태 ================= */
@@ -328,8 +333,9 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('sh
 function banner(msg){ const b=$('#banner'); if(!msg){b.style.display='none';return;} b.textContent=msg; b.style.display='block'; }
 
 /* ================= 워크플로우 ================= */
-function stepById(id){ return cfg.baseSteps.find(s=>s.id===id) || cfg.envSteps.find(s=>s.id===id) || (cfg.removeSteps||[]).find(s=>s.id===id); }
+function stepById(id){ if(id==='x1') return ETC_STEP; return cfg.baseSteps.find(s=>s.id===id) || cfg.envSteps.find(s=>s.id===id) || (cfg.removeSteps||[]).find(s=>s.id===id); }
 function flowFor(type,site){
+  if(type==='기타') return [ETC_STEP];
   if(type==='철거'){
     const rs=cfg.removeSteps||[], br=site&&site.branch;
     return rs.filter(s=>!s.br || (br && s.br===br));
@@ -339,6 +345,7 @@ function flowFor(type,site){
 }
 function progress(site){
   if(isDone(site)) return 1;
+  if(site.type==='기타'){ const t=site.todos||[]; return t.length? t.filter(x=>x.done).length/t.length : 0; }
   const f=flowFor(site.type,site); const i=f.findIndex(s=>s.id===site.stepId);
   const len = (site.type==='철거' && !site.branch) ? (cfg.removeSteps||[]).filter(s=>s.br!=='유지').length : f.length;
   return i<0 ? 0 : i/len;
@@ -400,7 +407,7 @@ function calc(site){
 const LS_KEY='site-workflow-v1';
 function lsLoad(){ try{ const d=JSON.parse(localStorage.getItem(LS_KEY)||'null'); if(d){ sites=(d.sites||[]).map(migrateSite); if(d.cfg) cfg=mergeCfg(d.cfg);} }catch(e){} }
 function lsSave(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({sites,cfg})); }catch(e){ toast('브라우저 저장 실패'); } }
-function migrateSite(s){ if(s.status==='완료') s.status='개통'; if(s.status==='실주') s.status='보류'; if(s.stepId==='e5') s.stepId='b14'; if(s.stepDone&&s.stepDone.e5){ s.stepDone={...s.stepDone,b14:s.stepDone.e5}; delete s.stepDone.e5; } if(s.stepNotes&&s.stepNotes.e5){ s.stepNotes={...s.stepNotes,b14:s.stepNotes.e5}; delete s.stepNotes.e5; } return s; }
+function migrateSite(s){ if(s.status==='완료'&&s.type!=='기타') s.status='개통'; if(s.status==='실주') s.status='보류'; if(s.stepId==='e5') s.stepId='b14'; if(s.stepDone&&s.stepDone.e5){ s.stepDone={...s.stepDone,b14:s.stepDone.e5}; delete s.stepDone.e5; } if(s.stepNotes&&s.stepNotes.e5){ s.stepNotes={...s.stepNotes,b14:s.stepNotes.e5}; delete s.stepNotes.e5; } return s; }
 function mergeCfg(c){
   if(c&&c.calc&&Array.isArray(c.calc.supv)&&c.calc.supv.length&&!Array.isArray(c.calc.supv[0])){ c=JSON.parse(JSON.stringify(c)); c.calc.supv=c.calc.supv.map(o=>[o.lim??null,o.amt]); }
   if(c && (c.version||1)<DEFAULT_CONFIG.version){ c=Object.assign({},c,{version:DEFAULT_CONFIG.version,baseSteps:DEFAULT_CONFIG.baseSteps,envSteps:DEFAULT_CONFIG.envSteps,envOrder:DEFAULT_CONFIG.envOrder}); }
@@ -522,10 +529,11 @@ function renderDashboard(){
   const regMap={}; sites.forEach(s=>{ const r=(s.region||'').trim()||'미지정'; (regMap[r]=regMap[r]||[]).push(s); });
   const regions=Object.entries(regMap).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));
   let qtyTot=0, netTot=0, netQty=0;
-  sites.forEach(s=>{ if(s.status==='철거'||s.type==='철거')return; const r=calc(s); qtyTot+=r.qty; if(r.net>0){netTot+=r.net; netQty+=r.qty;} });
+  sites.forEach(s=>{ if(s.status==='철거'||s.type==='철거'||s.type==='기타')return; const r=calc(s); qtyTot+=r.qty; if(r.net>0){netTot+=r.net; netQty+=r.qty;} });
   // 파이프라인: 환경부 순서(전체 단계) 기준
   const cols=cfg.envOrder.map(stepById).filter(Boolean);
   const bySt={}; active.forEach(s=>{ (bySt[s.stepId]=bySt[s.stepId]||[]).push(s); });
+  const etcActive=active.filter(s=>s.type==='기타');
   const noStep=active.filter(s=>!stepById(s.stepId));
   $('#view').innerHTML=`
   <div class="kpis">
@@ -534,6 +542,7 @@ function renderDashboard(){
     <div class="kpi"><div class="l">보류</div><div class="v">${cnt('보류')}</div></div>
     <div class="kpi"><div class="l">개통</div><div class="v" style="color:var(--grn)">${cnt('개통')}</div></div>
     <div class="kpi"><div class="l">철거</div><div class="v" style="color:var(--org)">${cnt('철거')}</div></div>
+    ${sites.some(s=>s.type==='기타')?`<div class="kpi"><div class="l">기타 업무 (진행/완료)</div><div class="v" style="color:#6b3fc4">${etcActive.length}<small>/ ${cnt('완료')}</small></div></div>`:''}
     <div class="kpi"><div class="l">총 운영기수</div><div class="v">${qtyTot.toLocaleString()}<small>기</small></div></div>
     <div class="kpi"><div class="l">최근 7일 완료 단계</div><div class="v" style="color:var(--acc)">${weekDone}<small>건</small></div></div>
     <div class="kpi"><div class="l">이번 달 개통</div><div class="v" style="color:var(--grn)">${monthOpen}<small>곳</small></div></div>
@@ -543,7 +552,7 @@ function renderDashboard(){
     <h2>지역별 현황 <span class="muted">누르면 현장 목록에서 해당 지역만 보기</span></h2>
     <div class="regs">${regions.map(([r,l])=>{ const c=k=>l.filter(s=>(s.status||'진행')===k).length;
       return `<div class="reg" data-reg="${esc(r)}"><div class="rn">${esc(r)}</div><div class="rv">${l.length}<small>곳</small></div>
-        <div class="rs"><span style="color:var(--acc)">진행 ${c('진행')}</span>${c('보류')?`<span>보류 ${c('보류')}</span>`:''}<span style="color:var(--grn)">개통 ${c('개통')}</span>${c('철거')?`<span style="color:var(--org)">철거 ${c('철거')}</span>`:''}</div></div>`; }).join('')}</div>
+        <div class="rs"><span style="color:var(--acc)">진행 ${c('진행')}</span>${c('보류')?`<span>보류 ${c('보류')}</span>`:''}<span style="color:var(--grn)">개통 ${c('개통')}</span>${c('철거')?`<span style="color:var(--org)">철거 ${c('철거')}</span>`:''}${c('완료')?`<span style="color:var(--grn)">완료 ${c('완료')}</span>`:''}</div></div>`; }).join('')}</div>
   </div>`:''}
   <div class="card">
     <h2>단계별 진행 현황 <span class="muted">진행·보류 현장 · 초록 = 환경부 전용 단계</span></h2>
@@ -557,6 +566,7 @@ function renderDashboard(){
       <div class="pipe2">
         <div class="psep">철거 업무</div>
         ${(cfg.removeSteps||[]).map(st=>col((st.br?st.br+') ':'')+st.name,bySt[st.id]||[],'r')).join('')}
+        ${etcActive.length?`<div class="psep" style="margin-top:10px">기타 업무</div>${col('일회성 업무',etcActive,'x')}`:''}
       </div>
     </div>`}
   </div>
@@ -579,8 +589,8 @@ function renderDashboard(){
   const rt=$('#recToggle'); if(rt) rt.onclick=()=>{ recOpen=!recOpen; renderDashboard(); };
   function col(title,list,kind){
     const env=kind==='e';
-    return `<div class="prow ${list.length?'':'empty0'} ${env?'env':''} ${kind==='r'?'rmrow':''}"><div class="pname">${esc(title)}${env?'<span class="envtag">환경부</span>':''}</div><div class="pn">${list.length}</div><div class="pitems">
-      ${list.map(s=>`<span class="pchip ${s.status==='보류'?'hold':''}" data-id="${s.id}"><b>${esc(s.name||'(이름 없음)')}</b> <span class="muted">${esc(s.region||'')}${s.status==='보류'?' · 보류':''}</span></span>`).join('')}
+    return `<div class="prow ${list.length?'':'empty0'} ${env?'env':''} ${kind==='r'?'rmrow':''} ${kind==='x'?'etcrow':''}"><div class="pname">${esc(title)}${env?'<span class="envtag">환경부</span>':''}</div><div class="pn">${list.length}</div><div class="pitems">
+      ${list.map(s=>`<span class="pchip ${s.status==='보류'?'hold':''}" data-id="${s.id}"><b>${esc(s.name||'(이름 없음)')}</b> <span class="muted">${s.type==='기타'?todoCnt(s)+(s.region?' · ':''):''}${esc(s.region||'')}${s.status==='보류'?' · 보류':''}</span></span>`).join('')}
     </div></div>`;
   }
 }
@@ -595,12 +605,16 @@ function bindOpen(){ document.querySelectorAll('[data-id]').forEach(el=>el.oncli
 let filt={q:'',status:'',type:'',regions:[]};
 document.addEventListener('click',()=>{ const f=document.getElementById('fr'); if(f) f.classList.remove('open'); });
 const regionOf=s=>(s.region||'').trim()||'미지정';
+function todoCnt(s){ const t=s.todos||[]; return `할 일 ${t.filter(x=>x.done).length}/${t.length}`; }
 function miniFlow(s){
+  if(s.type==='기타'){ const t=s.todos||[], done=isDone(s); if(!t.length) return '<div class="muted">할 일을 추가하세요</div>'; const ci=t.findIndex(x=>!x.done);
+    return `<div class="mf">${t.map((x,i)=>`<div class="mfs ${done||x.done?'d':(i===ci?'c':'')}" title="${esc(x.t)}${x.done?' · '+esc(x.done):''}"><i></i><span>${esc(x.t)}</span></div>`).join('')}</div>`; }
   const f=flowFor(s.type,s), ci=f.findIndex(x=>x.id===s.stepId), done=isDone(s);
   const tail = (s.type==='철거'&&!s.branch&&!done) ? `<div class="mfs br" title="협의 결과에 따라 철거/유지"><i></i><span>철거 / 유지</span></div>` : '';
   return `<div class="mf">${f.map((st,i)=>{ const c= done||i<ci ? 'd' : (i===ci?'c':''); return `<div class="mfs ${c} ${st.id.startsWith('e')?'e':''}" title="${esc(st.name)}${s.stepDone&&s.stepDone[st.id]?' · '+esc(s.stepDone[st.id]):''}"><i></i><span>${esc(st.name)}</span></div>`; }).join('')}${tail}</div>`;
 }
 function siteInfo(s){
+  if(s.type==='기타'){ const t=s.todos||[], nx=t.find(x=>!x.done); return t.length ? (nx&&!isDone(s)?`📝 다음 할 일: <b>${esc(nx.t)}</b>`:'✅ 할 일 모두 완료') : '<span class="muted">진행 탭에서 할 일을 추가하세요</span>'; }
   if(s.type==='철거'){ const k=s.keep||{}; const parts=[];
     parts.push(s.branch?`🤝 협의 결과: <b>${esc(s.branch)}</b>`:'🤝 협의 결과 대기');
     if(s.branch==='유지'){ if(k.qty) parts.push(`${esc(k.qty)}기 유지`); if(k.years) parts.push(`${esc(k.years)}년`); if(k.auto) parts.push(`자동연장 ${esc(k.auto)}`); }
@@ -631,7 +645,7 @@ function renderSites(){
   <div class="toolbar">
     <input id="fq" placeholder="단지명 검색" value="${esc(filt.q)}" style="min-width:200px">
     <select id="fs"><option value="">상태 전체</option>${STATUSES.map(s=>`<option ${filt.status===s?'selected':''}>${s}</option>`).join('')}</select>
-    <select id="ft"><option value="">유형 전체</option><option ${filt.type==='자체투자'?'selected':''}>자체투자</option><option ${filt.type==='환경부'?'selected':''}>환경부</option><option ${filt.type==='철거'?'selected':''}>철거</option></select>
+    <select id="ft"><option value="">유형 전체</option>${TYPES.map(t=>`<option ${filt.type===t?'selected':''}>${t}</option>`).join('')}</select>
     <div class="msel" id="fr"><button class="mselbtn" id="frBtn"></button><div class="mselpop" id="frPop"></div></div>
     <span class="muted" id="fcount"></span>
   </div>
@@ -653,12 +667,12 @@ function renderSites(){
           ${instText(s)?`<div class="sinfo">🔋 ${esc(instText(s))}</div>`:''}
         </div>
         <div class="sm">
-          <div class="scur"><b>${isDone(s)?doneLabel(s):esc(stepName(s.stepId)||'-')}</b> <span class="muted">${Math.round(p*100)}% · 최근 진행 ${ddayHtml(s)}</span></div>
+          <div class="scur"><b>${isDone(s)?doneLabel(s):(s.type==='기타'?todoCnt(s):esc(stepName(s.stepId)||'-'))}</b> <span class="muted">${Math.round(p*100)}% · 최근 진행 ${ddayHtml(s)}</span></div>
           ${miniFlow(s)}
           ${bgHtml(s)}
           ${notesHtml(s)}
         </div>
-        ${s.type==='철거'?`<div class="sr"><div class="muted">협의 결과</div><div class="sval" style="color:var(--org)">${esc(s.branch||'대기')}</div><div class="muted">${s.branch==='유지'&&(s.keep||{}).qty?esc(s.keep.qty)+'기 유지':''}</div>${r.net>0?`<div class="muted" style="margin-top:6px">투자비</div><div style="font-weight:700;color:var(--acc)">${won(r.net)}<small class="muted">원</small></div>${r.perUnit?`<div class="muted">기당 ${won(r.perUnit)}원</div>`:''}`:''}</div>`:`<div class="sr">
+        ${s.type==='기타'?`<div class="sr"><div class="muted">할 일</div><div class="sval" style="color:#6b3fc4">${(s.todos||[]).filter(x=>x.done).length}<small>/ ${(s.todos||[]).length}</small></div></div>`:s.type==='철거'?`<div class="sr"><div class="muted">협의 결과</div><div class="sval" style="color:var(--org)">${esc(s.branch||'대기')}</div><div class="muted">${s.branch==='유지'&&(s.keep||{}).qty?esc(s.keep.qty)+'기 유지':''}</div>${r.net>0?`<div class="muted" style="margin-top:6px">투자비</div><div style="font-weight:700;color:var(--acc)">${won(r.net)}<small class="muted">원</small></div>${r.perUnit?`<div class="muted">기당 ${won(r.perUnit)}원</div>`:''}`:''}</div>`:`<div class="sr">
           <div class="muted">기당 투자비</div>
           <div class="sval">${r.perUnit?won(r.perUnit):'-'}<small>${r.perUnit?'원':''}</small></div>
           <div class="muted">${r.qty?r.qty+'기':''}${s.type==='환경부'&&r.subsidy?' · 보조금 반영':''}</div>
@@ -699,7 +713,7 @@ let tab='flow', openNote=null, saveTimer=null, saveChain=Promise.resolve();
 function blankInvest(){ return {chargerModel:'',chargerQty:'',poleModel:'',poleQty:'',helmetModel:'',helmetQty:'',hpoleModel:'',hpoleQty:'',canopy:'',supv:true}; }
 function normalize(s){
   s.invest=Object.assign(blankInvest(),s.invest||{}); s.points=s.points||[]; s.elec=s.elec||[];
-  s.stepDone=s.stepDone||{}; s.stepDates=s.stepDates||{}; s.stepNotes=s.stepNotes||{}; s.status=s.status||'진행'; s.type=s.type||'자체투자';
+  s.stepDone=s.stepDone||{}; s.stepDates=s.stepDates||{}; s.stepNotes=s.stepNotes||{}; s.status=s.status||'진행'; s.type=s.type||'자체투자'; s.todos=s.todos||[];
   const f=flowFor(s.type,s); if(!f.find(x=>x.id===s.stepId)) s.stepId=(f.find(x=>!s.stepDone[x.id])||f[f.length-1]||{}).id||'';
   return s;
 }
@@ -711,16 +725,17 @@ $('#addSite').onclick=()=>{
   $('#panel').innerHTML=`<div class="phead"><h2>새 현장</h2><button class="btn" id="closeBtn">닫기</button></div>
   <div class="pbody"><div class="card" style="max-width:520px">
     <div class="grid" style="grid-template-columns:1fr 1fr">
-      <div class="f" style="grid-column:1/3"><label>단지명</label><input id="nName" placeholder="예: OO마을 1단지"></div>
+      <div class="f" style="grid-column:1/3"><label id="nNameL">단지명</label><input id="nName" placeholder="예: OO마을 1단지"></div>
       <div class="f"><label>지역</label><input id="nRegion"></div>
       <div class="f"><label>유형</label><select id="nType">${TYPES.map(t=>`<option>${t}</option>`).join('')}</select></div>
       <div class="f"><label>우선순위</label><select id="nPrio">${PRIOS.map(t=>`<option ${t==='보통'?'selected':''}>${t}</option>`).join('')}</select></div>
       <div></div>
       <div class="f" style="grid-column:1/3"><label>배경</label><textarea id="nBg" rows="3" placeholder="예: 관리소장 요청으로 제안, 기존 타사 계약 만료 예정 등"></textarea></div>
       <div class="f" style="grid-column:1/3"><label>진행사항</label><textarea id="nProg" rows="3" placeholder="현재까지 진행된 내용"></textarea></div>
-      <div class="f" style="grid-column:1/3;margin-bottom:-4px"><label>충전기 설치 현황</label></div>
+      <div class="f nInst" style="grid-column:1/3;margin-bottom:-4px"><label>충전기 설치 현황</label></div>
+      <div class="f nTodo" style="grid-column:1/3;display:none"><label>해야 할 일 <span class="muted">(한 줄에 하나씩)</span></label><textarea id="nTodos" rows="5" placeholder="예:\n견적서 요청\n관리소 방문\n결과 보고"></textarea></div>
     </div>
-    <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px">
+    <div class="grid nInst" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px">
       <div class="f"><label>급속 100kW (기)</label><input type="number" min="0" id="nF100" placeholder="0"></div>
       <div class="f"><label>급속 50kW (기)</label><input type="number" min="0" id="nF50" placeholder="0"></div>
       <div class="f"><label>완속 (기)</label><input type="number" min="0" id="nSlow" placeholder="0"></div>
@@ -728,9 +743,14 @@ $('#addSite').onclick=()=>{
     <div style="margin-top:14px"><button class="btn pri" id="nCreate">만들기</button></div>
   </div></div>`;
   $('#closeBtn').onclick=()=>closePanel(); $('#nName').focus();
+  $('#nType').onchange=()=>{ const etc=$('#nType').value==='기타';
+    document.querySelectorAll('.nInst').forEach(e=>e.style.display=etc?'none':''); document.querySelectorAll('.nTodo').forEach(e=>e.style.display=etc?'':'none');
+    $('#nNameL').textContent=etc?'업무명':'단지명'; $('#nName').placeholder=etc?'예: OO아파트 충전기 위치 이전 협의':'예: OO마을 1단지'; };
   $('#nCreate').onclick=async()=>{
-    const name=$('#nName').value.trim(); if(!name){ toast('단지명을 입력하세요'); return; }
-    const s=normalize({id:uid(),code:nextCode(),name,region:$('#nRegion').value.trim(),type:$('#nType').value,parking:'',address:'',ourLoc:'',otherQty:'',otherLoc:'',contact:'',memo:'',priority:$('#nPrio').value,background:$('#nBg').value.trim(),progressNote:$('#nProg').value.trim(),instF100:$('#nF100').value,instF50:$('#nF50').value,instSlow:$('#nSlow').value,points:[{name:'1거점',qty:'',supply:'모자분리',insp:false,safe:true}]});
+    const etc=$('#nType').value==='기타';
+    const name=$('#nName').value.trim(); if(!name){ toast(etc?'업무명을 입력하세요':'단지명을 입력하세요'); return; }
+    const todos=etc? $('#nTodos').value.split('\n').map(x=>x.trim()).filter(Boolean).map(t=>({id:uid(),t,done:''})) : [];
+    const s=normalize({id:uid(),code:nextCode(),name,region:$('#nRegion').value.trim(),type:$('#nType').value,parking:'',address:'',ourLoc:'',otherQty:'',otherLoc:'',contact:'',memo:'',priority:$('#nPrio').value,background:$('#nBg').value.trim(),progressNote:$('#nProg').value.trim(),instF100:$('#nF100').value,instF50:$('#nF50').value,instSlow:$('#nSlow').value,todos,points:etc?[]:[{name:'1거점',qty:'',supply:'모자분리',insp:false,safe:true}]});
     try{ await saveSite(s); }catch(e){ toast('저장 실패: '+(e.code||e.message)); return; }
     editing=s; tab='flow'; drawPanel();
   };
@@ -763,13 +783,14 @@ function drawPanel(){
   </div>
   <div class="tabs">
     <button class="tab ${tab==='flow'?'on':''}" data-tab="flow">진행</button>
-    <button class="tab ${tab==='cost'?'on':''}" data-tab="cost">투자비</button>
+    ${s.type==='기타'?'':`<button class="tab ${tab==='cost'?'on':''}" data-tab="cost">투자비</button>`}
     <button class="tab ${tab==='info'?'on':''}" data-tab="info">현장 정보</button>
   </div>
   <div class="pbody" id="tabBody"></div>`;
   $('#closeBtn').onclick=()=>closePanel();
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; drawPanel(); });
-  if(tab==='flow') drawFlow(); else if(tab==='cost') drawCost(); else drawInfo();
+  if(s.type==='기타'&&tab==='cost') tab='flow';
+  if(tab==='flow') (s.type==='기타'?drawTodo:drawFlow)(); else if(tab==='cost') drawCost(); else drawInfo();
 }
 
 /* ---- 진행 탭 ---- */
@@ -839,6 +860,34 @@ function drawFlow(){
   document.querySelectorAll('[data-noteedit]').forEach(t=>{ t.oninput=()=>{ s.stepNotes[t.dataset.noteedit]=t.value; queueSave(); }; });
 }
 
+/* ---- 기타(일회성) 업무: 할 일 체크리스트 ---- */
+function drawTodo(){
+  const s=editing, t=s.todos=s.todos||[], done=isDone(s), n=t.filter(x=>x.done).length, allOk=t.length>0&&n===t.length;
+  $('#tabBody').innerHTML=`
+  <div class="flowwrap">
+    <div class="curcard ${done?'donecard':''}">
+      <div class="stepno">${done?'완료됨'+(s.stepDone.x1?' · '+esc(s.stepDone.x1):''):'해야 할 일 '+n+' / '+t.length}</div>
+      <div class="curname">${done?'✅ ':''}${esc(s.name)}</div>
+      <div class="checks">${t.map((x,k)=>`<label class="chk ${x.done?'on':''}"><input type="checkbox" data-td="${k}" ${x.done?'checked':''} ${done?'disabled':''}> <span>${esc(x.t)}</span>${x.done?`<span class="tdate">${esc(x.done)}</span>`:''}${done?'':`<button class="tdel" data-tdel="${k}" title="삭제">×</button>`}</label>`).join('')||'<div class="muted">아직 할 일이 없습니다. 아래에서 추가하세요.</div>'}</div>
+      ${done?'':`<div class="todoadd"><input id="tdNew" placeholder="할 일 추가 후 Enter"><button class="btn" id="tdAdd">+ 추가</button></div>`}
+      <div class="f" style="margin-top:14px"><label>특이사항</label><textarea id="curNote" rows="3" placeholder="진행 내용, 이슈, 연락 내용 등">${esc(s.stepNotes.x1||'')}</textarea></div>
+      ${done?'':`<div class="f" style="margin-top:10px;max-width:200px"><label>완료일자</label><input type="date" id="curDate" value="${esc(s.stepDates.x1||today())}"></div>`}
+      <div class="curbtns">
+        ${done?'<button class="btn" id="undoBtn">← 다시 진행으로</button>':`<button class="btn pri big" id="doneBtn" ${allOk?'':'disabled'}>✓ 완료 처리</button>`}
+      </div>
+      ${done||allOk?'':`<div class="muted" style="margin-top:8px;color:var(--org)">${t.length?'할 일을 모두 체크해야 완료할 수 있어요':'할 일을 1개 이상 추가하세요'}</div>`}
+    </div>
+  </div>`;
+  document.querySelectorAll('[data-td]').forEach(c=>c.onchange=()=>{ t[+c.dataset.td].done=c.checked?today():''; queueSave(0); drawTodo(); });
+  document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); t.splice(+b.dataset.tdel,1); queueSave(0); drawTodo(); });
+  const add=()=>{ const v=$('#tdNew').value.trim(); if(!v) return; t.push({id:uid(),t:v,done:''}); queueSave(0); drawTodo(); $('#tdNew').focus(); };
+  const ab=$('#tdAdd'); if(ab){ ab.onclick=add; $('#tdNew').onkeydown=e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); add(); } }; }
+  const no=$('#curNote'); if(no) no.oninput=()=>{ s.stepNotes.x1=no.value; queueSave(); };
+  const d=$('#curDate'); if(d) d.onchange=()=>{ s.stepDates.x1=d.value; queueSave(0); };
+  const db_=$('#doneBtn'); if(db_) db_.onclick=()=>{ s.stepDone.x1=s.stepDates.x1||today(); s.status='완료'; toast('완료!'); queueSave(0); drawPanel(); };
+  const ub=$('#undoBtn'); if(ub) ub.onclick=()=>{ s.status='진행'; delete s.stepDone.x1; queueSave(0); drawPanel(); };
+}
+
 /* ---- 현장 정보 탭 ---- */
 function drawInfo(){
   const s=editing;
@@ -846,18 +895,18 @@ function drawInfo(){
   const ta=(l,k,ph)=>`<div class="f" style="grid-column:1/-1"><label>${l}</label><textarea data-k="${k}" rows="2" placeholder="${ph||''}">${esc(s[k])}</textarea></div>`;
   $('#tabBody').innerHTML=`<div class="card" style="max-width:860px">
     <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-      ${fld('현장ID','code')}${fld('단지명','name')}${fld('지역','region')}${fld('주차면수','parking','number')}
+      ${fld('현장ID','code')}${fld(s.type==='기타'?'업무명':'단지명','name')}${fld('지역','region')}${s.type==='기타'?'<div></div>':fld('주차면수','parking','number')}
       ${fld('현장 주소','address','text',3)}
       <div class="f"><label>유형</label><select data-k="type">${TYPES.map(t=>`<option ${s.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
       ${fld('관리소 연락처','contact')}
       <div class="f"><label>상태</label><select data-k="status">${STATUSES.map(x=>`<option ${s.status===x?'selected':''}>${x}</option>`).join('')}</select></div>
-      ${fld('타사 설치 기수','otherQty','number')}
+      ${s.type==='기타'?'<div></div>':fld('타사 설치 기수','otherQty','number')}
       <div class="f"><label>우선순위</label><select data-k="priority">${PRIOS.map(x=>`<option ${prioOf(s)===x?'selected':''}>${x}</option>`).join('')}</select></div>
-      ${ta('당사 설치 위치','ourLoc','예: 지하 1층 101동 앞, 지상 주차장 입구')}
+      ${s.type==='기타'?'':`${ta('당사 설치 위치','ourLoc','예: 지하 1층 101동 앞, 지상 주차장 입구')}
       ${ta('타사 설치 위치','otherLoc','예: 지하 2층 105동 (OO사 7kW 10기)')}
       <div class="f" style="grid-column:1/-1;margin-bottom:-4px"><label><b>충전기 설치 현황</b></label></div>
       ${fld('급속 100kW (기)','instF100','number')}${fld('급속 50kW (기)','instF50','number')}${fld('완속 (기)','instSlow','number')}
-      <div></div>
+      <div></div>`}
       <div class="f" style="grid-column:1/-1"><label>배경</label><textarea data-k="background" rows="3">${esc(s.background||'')}</textarea></div>
       <div class="f" style="grid-column:1/-1"><label>진행사항</label><textarea data-k="progressNote" rows="3">${esc(s.progressNote||'')}</textarea></div>
     </div>
@@ -869,7 +918,7 @@ function drawInfo(){
   document.querySelectorAll('[data-k]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{
     s[el.dataset.k]=el.value;
     if(el.dataset.k==='type'){ normalize(s); queueSave(0); drawPanel(); return; }
-    if(el.dataset.k==='status'){ queueSave(0); drawPanel(); return; }
+    if(el.dataset.k==='status'){ if(s.type==='기타'&&s.status==='완료'&&!s.stepDone.x1) s.stepDone.x1=today(); queueSave(0); drawPanel(); return; }
     queueSave();
   }));
   $('#delBtn').onclick=()=>$('#delConfirm').classList.add('show');
