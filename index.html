@@ -391,7 +391,7 @@ function calc(site){
     insp+=i; safe+=s; kepco+=k; return {kw,insp:i,safe:s,kepco:k};
   });
   let supv=0;
-  if(inv.supv!==false && kwTot>0){ for(const [lim,amt] of c.supv){ if(lim==null || kwTot<=lim){ supv=amt; break; } } }
+  if(inv.supv===true && kwTot>0){ for(const [lim,amt] of c.supv){ if(lim==null || kwTot<=lim){ supv=amt; break; } } }
   const total = charger+stand+canopy+elec+insp+safe+kepco+supv;
   let subsidy=0, subBase=0, cap=0;
   if(site.type==='환경부'){
@@ -710,7 +710,7 @@ function renderSites(){
 
 /* ================= 현장 상세 ================= */
 let tab='flow', openNote=null, saveTimer=null, saveChain=Promise.resolve();
-function blankInvest(){ return {chargerModel:'',chargerQty:'',poleModel:'',poleQty:'',helmetModel:'',helmetQty:'',hpoleModel:'',hpoleQty:'',canopy:'',supv:true}; }
+function blankInvest(){ return {chargerModel:'',chargerQty:'',poleModel:'',poleQty:'',helmetModel:'',helmetQty:'',hpoleModel:'',hpoleQty:'',canopy:'',supv:false}; }
 function normalize(s){
   s.invest=Object.assign(blankInvest(),s.invest||{}); s.points=s.points||[]; s.elec=s.elec||[];
   s.stepDone=s.stepDone||{}; s.stepDates=s.stepDates||{}; s.stepNotes=s.stepNotes||{}; s.status=s.status||'진행'; s.type=s.type||'자체투자'; s.todos=s.todos||[];
@@ -948,7 +948,7 @@ function drawCost(){
       <table class="mini"><thead><tr><th>거점</th><th style="width:80px">완속 기수</th><th class="num" style="width:60px">kW</th><th>수전방식</th><th>사용전검사</th><th>안전점검</th><th class="num">법정비용</th><th></th></tr></thead><tbody id="ptBody"></tbody></table>
       <div class="sub">전기공사비 <button class="btn sm" id="addEl">+ 공종</button></div>
       <table class="mini"><thead><tr><th>공종명</th><th style="width:60px">수량</th><th style="width:55px">단위</th><th style="width:110px">단가</th><th class="num">금액</th><th></th></tr></thead><tbody id="elBody"></tbody></table>
-      <label style="display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="supvChk" ${inv.supv!==false?'checked':''}> 감리비 포함</label>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="supvChk" ${inv.supv===true?'checked':''}> 감리비 포함</label>
     </div>
     <div><div class="sum" id="sumBox" style="position:sticky;top:0"></div><div class="muted" style="margin-top:6px">부가세 별도 · EVCS-Simul 공사비 기준</div></div>
   </div>`;
